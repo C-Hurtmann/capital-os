@@ -70,3 +70,36 @@ data "aws_iam_policy_document" "github_ecr_push" {
     resources = [aws_ecr_repository.backend.arn]
   }
 }
+
+resource "aws_iam_role" "github_terraform" {
+  name = "${local.stack_id}-github-terraform"
+
+  assume_role_policy = (
+    data.aws_iam_policy_document.github_terraform_assume_role.json
+  )
+}
+
+data "aws_iam_policy_document" "github_terraform_assume_role" {
+  statement {
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+
+    principals {
+      type        = "Federated"
+      identifiers = [aws_iam_openid_connect_provider.github.arn]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:sub"
+      values = [
+        "repo:C-Hurtmann@117198944/capital-os@1444273857:environment:production"
+      ]
+    }
+  }
+}

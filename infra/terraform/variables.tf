@@ -4,7 +4,7 @@ variable "aws_region" {
   default     = "eu-central-1"
 }
 
-variable "backend_image_digest" {
-  description = "SHA256 digest of the backend Docker image in ECR."
+variable "backend_image_tag" {
+  description = "Git commit SHA of the backend image."
   type        = string
 }
