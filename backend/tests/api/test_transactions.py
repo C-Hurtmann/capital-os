@@ -12,7 +12,6 @@ from app.core.transaction_cursor import (
     InvalidCursorError,
     TransactionCursorCodec,
 )
-from app.main import app
 from app.models.transaction import Transaction
 from app.repositories.transactions import TransactionRepository
 from app.services.transactions import TransactionsResult, TransactionsService
@@ -49,17 +48,13 @@ def make_result() -> TransactionsResult:
     )
 
 
-def request_with_service(
-    service: Mock,
-    endpoint: str = ENDPOINT,
-) -> Response:
-    app.dependency_overrides[TransactionsService] = lambda: service
-
-    try:
-        with TestClient(app, raise_server_exceptions=False) as client:
-            return client.get(endpoint)
-    finally:
-        app.dependency_overrides.pop(TransactionsService, None)
+@pytest.fixture
+def service(
+    dependency_overrides: dict,
+) -> Mock:
+    service = Mock(spec=TransactionsService)
+    dependency_overrides[TransactionsService] = lambda: service
+    return service
 
 
 def assert_problem_response(
@@ -79,11 +74,10 @@ def assert_problem_response(
     UUID(body["requestId"])
 
 
-def test_get_transactions() -> None:
-    service = Mock(spec=TransactionsService)
+def test_get_transactions(error_client: TestClient, service: Mock) -> None:
     service.get_transactions.return_value = make_result()
 
-    response = request_with_service(service)
+    response = error_client.get(ENDPOINT)
 
     assert response.status_code == 200
     assert response.json() == {
@@ -118,13 +112,11 @@ def test_get_transactions() -> None:
     }
 
 
-def test_query_parameters() -> None:
-    service = Mock(spec=TransactionsService)
+def test_query_parameters(error_client: TestClient, service: Mock) -> None:
     result = make_result()
     service.get_transactions.return_value = replace(result, items=result.items[:1])
 
-    response = request_with_service(
-        service,
+    response = error_client.get(
         (
             f"{ENDPOINT}?"
             "from=2026-11-01&"
@@ -146,15 +138,14 @@ def test_query_parameters() -> None:
     assert query.cursor == "example"
 
 
-def test_empty_page_with_continuation() -> None:
-    service = Mock(spec=TransactionsService)
+def test_empty_page_with_continuation(error_client: TestClient, service: Mock) -> None:
     service.get_transactions.return_value = replace(
         make_result(),
         items=(),
         next_cursor="signed-cursor",
     )
 
-    response = request_with_service(service)
+    response = error_client.get(ENDPOINT)
 
     assert response.status_code == 200
     assert response.json()["items"] == []
@@ -177,11 +168,11 @@ def test_empty_page_with_continuation() -> None:
         "cursor=",
     ],
 )
-def test_invalid_query_returns_422(parameters: str) -> None:
-    service = Mock(spec=TransactionsService)
+def test_invalid_query_returns_422(
+    error_client: TestClient, service: Mock, parameters: str
+) -> None:
 
-    response = request_with_service(
-        service,
+    response = error_client.get(
         f"{ENDPOINT}?{parameters}",
     )
 
@@ -189,11 +180,11 @@ def test_invalid_query_returns_422(parameters: str) -> None:
     service.get_transactions.assert_not_called()
 
 
-def test_duplicate_parameter_returns_422() -> None:
-    service = Mock(spec=TransactionsService)
+def test_duplicate_parameter_returns_422(
+    error_client: TestClient, service: Mock
+) -> None:
 
-    response = request_with_service(
-        service,
+    response = error_client.get(
         f"{ENDPOINT}?limit=5&limit=10",
     )
 
@@ -207,11 +198,12 @@ def test_duplicate_parameter_returns_422() -> None:
         ValueError("Date cannot be after cutoff"),
     ],
 )
-def test_service_validation_returns_422(error: ValueError) -> None:
-    service = Mock(spec=TransactionsService)
+def test_service_validation_returns_422(
+    error_client: TestClient, service: Mock, error: ValueError
+) -> None:
     service.get_transactions.side_effect = error
 
-    response = request_with_service(service)
+    response = error_client.get(ENDPOINT)
 
     assert_problem_response(response, 422, "Unprocessable Content")
     assert str(error) not in response.text
@@ -234,11 +226,12 @@ def test_service_validation_returns_422(error: ValueError) -> None:
         ),
     ],
 )
-def test_storage_failure_returns_503(error: Exception) -> None:
-    service = Mock(spec=TransactionsService)
+def test_storage_failure_returns_503(
+    error_client: TestClient, service: Mock, error: Exception
+) -> None:
     service.get_transactions.side_effect = error
 
-    response = request_with_service(service)
+    response = error_client.get(ENDPOINT)
 
     assert_problem_response(response, 503, "Service Unavailable")
     assert response.json()["detail"] == (
@@ -247,8 +240,7 @@ def test_storage_failure_returns_503(error: Exception) -> None:
     assert "Throughput exceeded" not in response.text
 
 
-def test_invalid_response_returns_500() -> None:
-    service = Mock(spec=TransactionsService)
+def test_invalid_response_returns_500(error_client: TestClient, service: Mock) -> None:
 
     result = make_result()
     service.get_transactions.return_value = replace(
@@ -256,13 +248,15 @@ def test_invalid_response_returns_500() -> None:
         items=tuple(reversed(result.items)),
     )
 
-    response = request_with_service(service)
+    response = error_client.get(ENDPOINT)
 
     assert_problem_response(response, 500, "Internal Server Error")
     assert response.json()["detail"] == ("An unexpected error occurred")
 
 
-def test_fastapi_dependency_injection() -> None:
+def test_fastapi_dependency_injection(
+    error_client: TestClient, dependency_overrides: dict
+) -> None:
     repository = Mock(spec=TransactionRepository)
     repository.query_cursor_batch.return_value = ([], None)
 
@@ -271,25 +265,13 @@ def test_fastapi_dependency_injection() -> None:
         account_id="monobank-main",
     )
 
-    app.dependency_overrides[TransactionRepository.get_repository] = lambda: repository
-    app.dependency_overrides[TransactionCursorCodec.get_codec] = lambda: codec
+    dependency_overrides[TransactionRepository.get_repository] = lambda: repository
+    dependency_overrides[TransactionCursorCodec.get_codec] = lambda: codec
 
-    try:
-        with TestClient(app, raise_server_exceptions=False) as client:
-            response = client.get(ENDPOINT)
+    response = error_client.get(ENDPOINT)
 
-        assert response.status_code == 200
-        assert response.json()["items"] == []
-        assert response.json()["nextCursor"] is None
+    assert response.status_code == 200
+    assert response.json()["items"] == []
+    assert response.json()["nextCursor"] is None
 
-        repository.query_cursor_batch.assert_called_once()
-
-    finally:
-        app.dependency_overrides.pop(
-            TransactionRepository.get_repository,
-            None,
-        )
-        app.dependency_overrides.pop(
-            TransactionCursorCodec.get_codec,
-            None,
-        )
+    repository.query_cursor_batch.assert_called_once()

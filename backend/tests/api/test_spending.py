@@ -6,10 +6,8 @@ from uuid import UUID
 import pytest
 from botocore.exceptions import ClientError, EndpointConnectionError
 from fastapi.testclient import TestClient
-from httpx import Response
 
 from app.constants import MAX_SAFE_INTEGER
-from app.main import app
 from app.repositories.transactions import TransactionRepository
 from app.services.spending import (
     SpendingCategory,
@@ -35,21 +33,19 @@ def make_result(
     )
 
 
-def request_with_service(service: Mock) -> Response:
-    app.dependency_overrides[SpendingService] = lambda: service
-
-    try:
-        with TestClient(app, raise_server_exceptions=False) as client:
-            return client.get(ENDPOINT)
-    finally:
-        app.dependency_overrides.pop(SpendingService, None)
-
-
-def test_get_spending_categories() -> None:
+@pytest.fixture
+def service(
+    dependency_overrides: dict,
+) -> Mock:
     service = Mock(spec=SpendingService)
+    dependency_overrides[SpendingService] = lambda: service
+    return service
+
+
+def test_get_spending_categories(error_client: TestClient, service: Mock) -> None:
     service.get_current.return_value = make_result()
 
-    response = request_with_service(service)
+    response = error_client.get(ENDPOINT)
 
     assert response.status_code == 200
     assert response.json() == {
@@ -68,11 +64,10 @@ def test_get_spending_categories() -> None:
     service.get_current.assert_called_once_with()
 
 
-def test_empty_spending() -> None:
-    service = Mock(spec=SpendingService)
+def test_empty_spending(error_client: TestClient, service: Mock) -> None:
     service.get_current.return_value = make_result(())
 
-    response = request_with_service(service)
+    response = error_client.get(ENDPOINT)
 
     assert response.status_code == 200
     assert response.json()["totalMinor"] == 0
@@ -113,12 +108,13 @@ def test_empty_spending() -> None:
     ],
 )
 def test_invalid_result_returns_500(
+    error_client: TestClient,
+    service: Mock,
     invalid_result: SpendingResult,
 ) -> None:
-    service = Mock(spec=SpendingService)
     service.get_current.return_value = invalid_result
 
-    response = request_with_service(service)
+    response = error_client.get(ENDPOINT)
 
     assert response.status_code == 500
     assert response.headers["content-type"] == "application/problem+json"
@@ -140,11 +136,12 @@ def test_invalid_result_returns_500(
         EndpointConnectionError(endpoint_url="http://localhost:8000"),
     ],
 )
-def test_storage_failure_returns_503(error: Exception) -> None:
-    service = Mock(spec=SpendingService)
+def test_storage_failure_returns_503(
+    error_client: TestClient, service: Mock, error: Exception
+) -> None:
     service.get_current.side_effect = error
 
-    response = request_with_service(service)
+    response = error_client.get(ENDPOINT)
 
     assert response.status_code == 503
     assert response.headers["content-type"] == "application/problem+json"
@@ -158,23 +155,18 @@ def test_storage_failure_returns_503(error: Exception) -> None:
     UUID(body["requestId"])
 
 
-def test_fastapi_dependency_injection() -> None:
+def test_fastapi_dependency_injection(
+    client: TestClient, dependency_overrides: dict
+) -> None:
     repository = Mock(spec=TransactionRepository)
     repository.query_period.return_value = []
 
-    app.dependency_overrides[TransactionRepository.get_repository] = lambda: repository
+    dependency_overrides[TransactionRepository.get_repository] = lambda: repository
 
-    try:
-        with TestClient(app) as client:
-            response = client.get(ENDPOINT)
+    response = client.get(ENDPOINT)
 
-        assert response.status_code == 200
-        assert response.json()["totalMinor"] == 0
-        assert response.json()["categories"] == []
+    assert response.status_code == 200
+    assert response.json()["totalMinor"] == 0
+    assert response.json()["categories"] == []
 
-        repository.query_period.assert_called_once()
-    finally:
-        app.dependency_overrides.pop(
-            TransactionRepository.get_repository,
-            None,
-        )
+    repository.query_period.assert_called_once()

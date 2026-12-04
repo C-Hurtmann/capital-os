@@ -36,18 +36,21 @@ def fixed_clock(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
-def components() -> tuple[
-    TransactionsService,
-    Mock,
-    TransactionCursorCodec,
-]:
-    repository = Mock(spec=TransactionRepository)
-    codec = TransactionCursorCodec(
+def repository() -> Mock:
+    return Mock(spec=TransactionRepository)
+
+
+@pytest.fixture
+def codec() -> TransactionCursorCodec:
+    return TransactionCursorCodec(
         secret="x" * 32,
         account_id="monobank-main",
     )
-    service = TransactionsService(repository, codec)
-    return service, repository, codec
+
+
+@pytest.fixture
+def service(repository: Mock, codec: TransactionCursorCodec) -> TransactionsService:
+    return TransactionsService(repository, codec)
 
 
 def transaction(
@@ -70,13 +73,10 @@ def transaction(
 
 
 def test_resumes_after_last_examined_item(
-    components: tuple[
-        TransactionsService,
-        Mock,
-        TransactionCursorCodec,
-    ],
+    service: TransactionsService,
+    repository: Mock,
+    codec: TransactionCursorCodec,
 ) -> None:
-    service, repository, codec = components
 
     repository.query_cursor_batch.side_effect = [
         (
@@ -128,13 +128,9 @@ def test_resumes_after_last_examined_item(
 
 
 def test_category_filters_transactions(
-    components: tuple[
-        TransactionsService,
-        Mock,
-        TransactionCursorCodec,
-    ],
+    service: TransactionsService,
+    repository: Mock,
 ) -> None:
-    service, repository, _ = components
 
     repository.query_cursor_batch.return_value = (
         [
@@ -153,13 +149,9 @@ def test_category_filters_transactions(
 
 
 def test_empty_batch_can_have_continuation(
-    components: tuple[
-        TransactionsService,
-        Mock,
-        TransactionCursorCodec,
-    ],
+    service: TransactionsService,
+    repository: Mock,
 ) -> None:
-    service, repository, _ = components
 
     repository.query_cursor_batch.side_effect = [
         ([], "position-1"),
@@ -179,13 +171,10 @@ def test_empty_batch_can_have_continuation(
 
 
 def test_read_budget_returns_empty_page_with_cursor(
-    components: tuple[
-        TransactionsService,
-        Mock,
-        TransactionCursorCodec,
-    ],
+    service: TransactionsService,
+    repository: Mock,
+    codec: TransactionCursorCodec,
 ) -> None:
-    service, repository, codec = components
 
     repository.query_cursor_batch.side_effect = [
         (
@@ -215,13 +204,9 @@ def test_read_budget_returns_empty_page_with_cursor(
 
 
 def test_exhaustion_without_matching_transactions(
-    components: tuple[
-        TransactionsService,
-        Mock,
-        TransactionCursorCodec,
-    ],
+    service: TransactionsService,
+    repository: Mock,
 ) -> None:
-    service, repository, _ = components
 
     repository.query_cursor_batch.return_value = (
         [(transaction("dining", mcc=5812), "position-1")],
@@ -235,13 +220,9 @@ def test_exhaustion_without_matching_transactions(
 
 
 def test_kyiv_dst_date_boundaries(
-    components: tuple[
-        TransactionsService,
-        Mock,
-        TransactionCursorCodec,
-    ],
+    service: TransactionsService,
+    repository: Mock,
 ) -> None:
-    service, repository, _ = components
     repository.query_cursor_batch.return_value = ([], None)
 
     query = TransactionsQuery.model_validate(
@@ -263,13 +244,9 @@ def test_kyiv_dst_date_boundaries(
 
 
 def test_rejects_future_date(
-    components: tuple[
-        TransactionsService,
-        Mock,
-        TransactionCursorCodec,
-    ],
+    service: TransactionsService,
+    repository: Mock,
 ) -> None:
-    service, repository, _ = components
 
     query = TransactionsQuery.model_validate({"from": "2026-11-16"})
 
@@ -280,13 +257,10 @@ def test_rejects_future_date(
 
 
 def test_cursor_rejects_changed_category(
-    components: tuple[
-        TransactionsService,
-        Mock,
-        TransactionCursorCodec,
-    ],
+    service: TransactionsService,
+    repository: Mock,
+    codec: TransactionCursorCodec,
 ) -> None:
-    service, repository, codec = components
 
     original = TransactionsQuery(categoryId="groceries")
 
@@ -313,13 +287,9 @@ def test_cursor_rejects_changed_category(
 
 
 def test_cutoff_is_inclusive(
-    components: tuple[
-        TransactionsService,
-        Mock,
-        TransactionCursorCodec,
-    ],
+    service: TransactionsService,
+    repository: Mock,
 ) -> None:
-    service, repository, _ = components
 
     cutoff = NOW.replace(microsecond=123000)
 
@@ -340,13 +310,9 @@ def test_cutoff_is_inclusive(
 
 
 def test_result_can_be_serialized_to_http_response(
-    components: tuple[
-        TransactionsService,
-        Mock,
-        TransactionCursorCodec,
-    ],
+    service: TransactionsService,
+    repository: Mock,
 ) -> None:
-    service, repository, _ = components
 
     repository.query_cursor_batch.return_value = (
         [

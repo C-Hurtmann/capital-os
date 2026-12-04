@@ -6,10 +6,8 @@ from uuid import UUID
 import pytest
 from botocore.exceptions import ClientError, EndpointConnectionError
 from fastapi.testclient import TestClient
-from httpx import Response
 
 from app.constants import MAX_SAFE_INTEGER
-from app.main import app
 from app.repositories.transactions import TransactionRepository
 from app.services.cashflow import (
     CashflowResult,
@@ -71,27 +69,22 @@ def make_monthly_result(
     )
 
 
-def request_with_service(
-    service: Mock,
-    endpoint: str = CURRENT_ENDPOINT,
-) -> Response:
-    app.dependency_overrides[CashflowService] = lambda: service
-
-    try:
-        with TestClient(app, raise_server_exceptions=False) as client:
-            return client.get(endpoint)
-    finally:
-        app.dependency_overrides.pop(CashflowService, None)
-
-
-def test_get_current_cashflow() -> None:
+@pytest.fixture
+def service(
+    dependency_overrides: dict,
+) -> Mock:
     service = Mock(spec=CashflowService)
+    dependency_overrides[CashflowService] = lambda: service
+    return service
+
+
+def test_get_current_cashflow(error_client: TestClient, service: Mock) -> None:
     service.get_current.return_value = make_result(
         income=6_200_000,
         expenses=4_000_000,
     )
 
-    response = request_with_service(service)
+    response = error_client.get(CURRENT_ENDPOINT)
 
     assert response.status_code == 200
     assert response.json() == {
@@ -108,11 +101,12 @@ def test_get_current_cashflow() -> None:
     service.get_current.assert_called_once_with()
 
 
-def test_empty_cashflow_returns_zero_totals() -> None:
-    service = Mock(spec=CashflowService)
+def test_empty_cashflow_returns_zero_totals(
+    error_client: TestClient, service: Mock
+) -> None:
     service.get_current.return_value = make_result()
 
-    response = request_with_service(service)
+    response = error_client.get(CURRENT_ENDPOINT)
 
     assert response.status_code == 200
     assert response.json()["incomeMinor"] == 0
@@ -128,17 +122,18 @@ def test_empty_cashflow_returns_zero_totals() -> None:
     ],
 )
 def test_safe_integer_boundaries(
+    error_client: TestClient,
+    service: Mock,
     income: int,
     expenses: int,
     expected_net: int,
 ) -> None:
-    service = Mock(spec=CashflowService)
     service.get_current.return_value = make_result(
         income=income,
         expenses=expenses,
     )
 
-    response = request_with_service(service)
+    response = error_client.get(CURRENT_ENDPOINT)
 
     assert response.status_code == 200
     assert response.json()["netMinor"] == expected_net
@@ -152,16 +147,17 @@ def test_safe_integer_boundaries(
     ],
 )
 def test_unsafe_integer_returns_500(
+    error_client: TestClient,
+    service: Mock,
     income: int,
     expenses: int,
 ) -> None:
-    service = Mock(spec=CashflowService)
     service.get_current.return_value = make_result(
         income=income,
         expenses=expenses,
     )
 
-    response = request_with_service(service)
+    response = error_client.get(CURRENT_ENDPOINT)
 
     assert response.status_code == 500
     assert response.headers["content-type"] == "application/problem+json"
@@ -183,11 +179,12 @@ def test_unsafe_integer_returns_500(
         EndpointConnectionError(endpoint_url="http://localhost:8000"),
     ],
 )
-def test_storage_failure_returns_503(error: Exception) -> None:
-    service = Mock(spec=CashflowService)
+def test_storage_failure_returns_503(
+    error_client: TestClient, service: Mock, error: Exception
+) -> None:
     service.get_current.side_effect = error
 
-    response = request_with_service(service)
+    response = error_client.get(CURRENT_ENDPOINT)
 
     assert response.status_code == 503
     assert response.headers["content-type"] == "application/problem+json"
@@ -208,29 +205,22 @@ def test_storage_failure_returns_503(error: Exception) -> None:
     UUID(body["requestId"])
 
 
-def test_fastapi_dependency_injection() -> None:
+def test_fastapi_dependency_injection(
+    client: TestClient, dependency_overrides: dict
+) -> None:
     repository = Mock(spec=TransactionRepository)
     repository.query_period.return_value = []
 
-    app.dependency_overrides[TransactionRepository.get_repository] = lambda: repository
+    dependency_overrides[TransactionRepository.get_repository] = lambda: repository
 
-    try:
-        with TestClient(app) as client:
-            response = client.get(CURRENT_ENDPOINT)
+    response = client.get(CURRENT_ENDPOINT)
 
-        assert response.status_code == 200
-        assert response.json()["netMinor"] == 0
-        repository.query_period.assert_called_once()
-
-    finally:
-        app.dependency_overrides.pop(
-            TransactionRepository.get_repository,
-            None,
-        )
+    assert response.status_code == 200
+    assert response.json()["netMinor"] == 0
+    repository.query_period.assert_called_once()
 
 
-def test_get_monthly_cashflow() -> None:
-    service = Mock(spec=CashflowService)
+def test_get_monthly_cashflow(error_client: TestClient, service: Mock) -> None:
 
     result = make_monthly_result()
     months = list(result.months)
@@ -251,7 +241,7 @@ def test_get_monthly_cashflow() -> None:
         months=tuple(months),
     )
 
-    response = request_with_service(service, MONTHLY_ENDPOINT)
+    response = error_client.get(MONTHLY_ENDPOINT)
 
     assert response.status_code == 200
 
@@ -290,11 +280,10 @@ def test_get_monthly_cashflow() -> None:
     service.get_monthly_trend.assert_called_once_with()
 
 
-def test_monthly_all_zero_months() -> None:
-    service = Mock(spec=CashflowService)
+def test_monthly_all_zero_months(error_client: TestClient, service: Mock) -> None:
     service.get_monthly_trend.return_value = make_monthly_result()
 
-    response = request_with_service(service, MONTHLY_ENDPOINT)
+    response = error_client.get(MONTHLY_ENDPOINT)
 
     assert response.status_code == 200
 
@@ -318,9 +307,10 @@ def test_monthly_all_zero_months() -> None:
     ],
 )
 def test_monthly_invalid_months_return_500(
+    error_client: TestClient,
+    service: Mock,
     labels: tuple[str, ...],
 ) -> None:
-    service = Mock(spec=CashflowService)
 
     months = tuple(
         MonthlyCashflowMonth(
@@ -335,7 +325,7 @@ def test_monthly_invalid_months_return_500(
         months=months,
     )
 
-    response = request_with_service(service, MONTHLY_ENDPOINT)
+    response = error_client.get(MONTHLY_ENDPOINT)
 
     assert response.status_code == 500
     assert response.headers["content-type"] == "application/problem+json"
@@ -352,11 +342,12 @@ def test_monthly_invalid_months_return_500(
     ],
 )
 def test_monthly_safe_integer_validation(
+    error_client: TestClient,
+    service: Mock,
     income: int,
     expenses: int,
     expected_status: int,
 ) -> None:
-    service = Mock(spec=CashflowService)
 
     result = make_monthly_result()
     months = list(result.months)
@@ -371,19 +362,20 @@ def test_monthly_safe_integer_validation(
         months=tuple(months),
     )
 
-    response = request_with_service(service, MONTHLY_ENDPOINT)
+    response = error_client.get(MONTHLY_ENDPOINT)
 
     assert response.status_code == expected_status
 
 
-def test_monthly_invalid_period_returns_500() -> None:
-    service = Mock(spec=CashflowService)
+def test_monthly_invalid_period_returns_500(
+    error_client: TestClient, service: Mock
+) -> None:
     service.get_monthly_trend.return_value = replace(
         make_monthly_result(),
         from_date=date(2025, 11, 1),
     )
 
-    response = request_with_service(service, MONTHLY_ENDPOINT)
+    response = error_client.get(MONTHLY_ENDPOINT)
 
     assert response.status_code == 500
     assert response.headers["content-type"] == "application/problem+json"
@@ -405,12 +397,13 @@ def test_monthly_invalid_period_returns_500() -> None:
     ],
 )
 def test_monthly_storage_failure_returns_503(
+    error_client: TestClient,
+    service: Mock,
     error: Exception,
 ) -> None:
-    service = Mock(spec=CashflowService)
     service.get_monthly_trend.side_effect = error
 
-    response = request_with_service(service, MONTHLY_ENDPOINT)
+    response = error_client.get(MONTHLY_ENDPOINT)
 
     assert response.status_code == 503
     assert response.headers["content-type"] == "application/problem+json"
@@ -424,22 +417,16 @@ def test_monthly_storage_failure_returns_503(
     UUID(body["requestId"])
 
 
-def test_monthly_fastapi_dependency_injection() -> None:
+def test_monthly_fastapi_dependency_injection(
+    client: TestClient, dependency_overrides: dict
+) -> None:
     repository = Mock(spec=TransactionRepository)
     repository.query_period.return_value = []
 
-    app.dependency_overrides[TransactionRepository.get_repository] = lambda: repository
+    dependency_overrides[TransactionRepository.get_repository] = lambda: repository
 
-    try:
-        with TestClient(app) as client:
-            response = client.get(MONTHLY_ENDPOINT)
+    response = client.get(MONTHLY_ENDPOINT)
 
-        assert response.status_code == 200
-        assert len(response.json()["months"]) == 12
-        repository.query_period.assert_called_once()
-
-    finally:
-        app.dependency_overrides.pop(
-            TransactionRepository.get_repository,
-            None,
-        )
+    assert response.status_code == 200
+    assert len(response.json()["months"]) == 12
+    repository.query_period.assert_called_once()

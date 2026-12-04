@@ -16,28 +16,43 @@ def test_credit_limit_accepts_zero() -> None:
     assert credit_limit.credit_limit_minor == 0
 
 
-def test_credit_limit_rejects_negative_amount() -> None:
-    with pytest.raises(ValidationError):
+@pytest.mark.parametrize(
+    ("account_id", "amount", "effective_from", "field"),
+    [
+        pytest.param(
+            "monobank-main",
+            -100,
+            datetime(2026, 11, 2, tzinfo=UTC),
+            "credit_limit_minor",
+            id="negative-amount",
+        ),
+        pytest.param(
+            "monobank-main",
+            100_000,
+            datetime(2026, 11, 2),
+            "effective_from",
+            id="missing-timezone",
+        ),
+        pytest.param(
+            "",
+            100_000,
+            datetime(2026, 11, 2, tzinfo=UTC),
+            "account_id",
+            id="empty-account-id",
+        ),
+    ],
+)
+def test_credit_limit_rejects_invalid_fields(
+    account_id: str,
+    amount: int,
+    effective_from: datetime,
+    field: str,
+) -> None:
+    with pytest.raises(ValidationError) as error:
         CreditLimit(
-            account_id="monobank-main",
-            credit_limit_minor=-100,
-            effective_from=datetime.now(UTC),
+            account_id=account_id,
+            credit_limit_minor=amount,
+            effective_from=effective_from,
         )
 
-
-def test_credit_limit_requires_timezone() -> None:
-    with pytest.raises(ValidationError):
-        CreditLimit(
-            account_id="monobank-main",
-            credit_limit_minor=100000,
-            effective_from=datetime(2026, 11, 2),
-        )
-
-
-def test_credit_limit_requires_account_id() -> None:
-    with pytest.raises(ValidationError):
-        CreditLimit(
-            account_id="",
-            credit_limit_minor=100000,
-            effective_from=datetime.now(UTC),
-        )
+    assert [item["loc"] for item in error.value.errors()] == [(field,)]

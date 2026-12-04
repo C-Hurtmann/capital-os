@@ -1,3 +1,5 @@
+from collections.abc import Callable
+
 import httpx
 import pytest
 
@@ -5,7 +7,11 @@ from app.integrations.monobank import MonobankClient
 from app.integrations.monobank.models import MonobankClientInfoResponse
 
 
-def test_get_client_info_success() -> None:
+def test_get_client_info_success(
+    make_monobank_client: Callable[
+        [Callable[[httpx.Request], httpx.Response]], MonobankClient
+    ],
+) -> None:
     payload = {
         "clientId": "client-123",
         "name": "Test User",
@@ -24,11 +30,8 @@ def test_get_client_info_success() -> None:
         assert request.headers["X-Token"] == "test-token"
         return httpx.Response(200, json=payload)
 
-    transport = httpx.MockTransport(handler)
-
-    with httpx.Client(transport=transport) as http_client:
-        client = MonobankClient("test-token", http_client)
-        result = client.get_client_info()
+    client = make_monobank_client(handler)
+    result = client.get_client_info()
 
     assert isinstance(result, MonobankClientInfoResponse)
     assert result.client_id == "client-123"
@@ -39,29 +42,32 @@ def test_get_client_info_success() -> None:
 
 
 @pytest.mark.parametrize("status_code", [401, 429, 500])
-def test_get_client_info_http_error(status_code: int) -> None:
-    transport = httpx.MockTransport(lambda request: httpx.Response(status_code))
+def test_get_client_info_http_error(
+    make_monobank_client: Callable[
+        [Callable[[httpx.Request], httpx.Response]], MonobankClient
+    ],
+    status_code: int,
+) -> None:
+    client = make_monobank_client(lambda request: httpx.Response(status_code))
 
-    with httpx.Client(transport=transport) as http_client:
-        client = MonobankClient("test-token", http_client)
-
-        with pytest.raises(httpx.HTTPStatusError) as exc_info:
-            client.get_client_info()
+    with pytest.raises(httpx.HTTPStatusError) as exc_info:
+        client.get_client_info()
 
     assert exc_info.value.response.status_code == status_code
 
 
-def test_get_client_info_timeout() -> None:
+def test_get_client_info_timeout(
+    make_monobank_client: Callable[
+        [Callable[[httpx.Request], httpx.Response]], MonobankClient
+    ],
+) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         raise httpx.ReadTimeout("Request timed out", request=request)
 
-    transport = httpx.MockTransport(handler)
+    client = make_monobank_client(handler)
 
-    with httpx.Client(transport=transport) as http_client:
-        client = MonobankClient("test-token", http_client)
-
-        with pytest.raises(httpx.ReadTimeout):
-            client.get_client_info()
+    with pytest.raises(httpx.ReadTimeout):
+        client.get_client_info()
 
 
 @pytest.mark.parametrize(
@@ -73,15 +79,15 @@ def test_get_client_info_timeout() -> None:
     ],
 )
 def test_get_client_info_invalid_response(
+    make_monobank_client: Callable[
+        [Callable[[httpx.Request], httpx.Response]], MonobankClient
+    ],
     response: httpx.Response,
 ) -> None:
-    transport = httpx.MockTransport(lambda request: response)
+    client = make_monobank_client(lambda request: response)
 
-    with httpx.Client(transport=transport) as http_client:
-        client = MonobankClient("test-token", http_client)
-
-        with pytest.raises(ValueError):
-            client.get_client_info()
+    with pytest.raises(ValueError):
+        client.get_client_info()
 
 
 @pytest.mark.parametrize("token", ["", " ", "\t"])

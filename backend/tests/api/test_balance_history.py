@@ -9,7 +9,6 @@ from fastapi.testclient import TestClient
 from httpx import Response
 
 from app.constants import MAX_SAFE_INTEGER
-from app.main import app
 from app.repositories.transactions import TransactionRepository
 from app.services.balance_history import (
     BalanceHistoryPoint,
@@ -35,17 +34,13 @@ def make_result() -> BalanceHistoryResult:
     )
 
 
-def request_with_service(
-    service: Mock,
-    endpoint: str = ENDPOINT,
-) -> Response:
-    app.dependency_overrides[BalanceHistoryService] = lambda: service
-
-    try:
-        with TestClient(app, raise_server_exceptions=False) as client:
-            return client.get(endpoint)
-    finally:
-        app.dependency_overrides.pop(BalanceHistoryService, None)
+@pytest.fixture
+def service(
+    dependency_overrides: dict,
+) -> Mock:
+    service = Mock(spec=BalanceHistoryService)
+    dependency_overrides[BalanceHistoryService] = lambda: service
+    return service
 
 
 def assert_problem_response(
@@ -72,11 +67,10 @@ def assert_problem_response(
     UUID(body["requestId"])
 
 
-def test_get_balance_history() -> None:
-    service = Mock(spec=BalanceHistoryService)
+def test_get_balance_history(error_client: TestClient, service: Mock) -> None:
     service.get_history.return_value = make_result()
 
-    response = request_with_service(service)
+    response = error_client.get(ENDPOINT)
 
     assert response.status_code == 200
     assert response.json() == {
@@ -106,14 +100,14 @@ def test_get_balance_history() -> None:
     ],
 )
 def test_valid_presets(
+    error_client: TestClient,
+    service: Mock,
     preset: str,
     expected: BalanceHistoryPreset,
 ) -> None:
-    service = Mock(spec=BalanceHistoryService)
     service.get_history.return_value = make_result()
 
-    response = request_with_service(
-        service,
+    response = error_client.get(
         f"{ENDPOINT}?preset={preset}",
     )
 
@@ -125,11 +119,11 @@ def test_valid_presets(
     "preset",
     ["invalid", "all", "ALL", "1m", "2M", ""],
 )
-def test_invalid_preset_returns_422(preset: str) -> None:
-    service = Mock(spec=BalanceHistoryService)
+def test_invalid_preset_returns_422(
+    error_client: TestClient, service: Mock, preset: str
+) -> None:
 
-    response = request_with_service(
-        service,
+    response = error_client.get(
         f"{ENDPOINT}?preset={preset}",
     )
 
@@ -143,16 +137,14 @@ def test_invalid_preset_returns_422(preset: str) -> None:
     service.get_history.assert_not_called()
 
 
-def test_empty_all() -> None:
-    service = Mock(spec=BalanceHistoryService)
+def test_empty_all(error_client: TestClient, service: Mock) -> None:
     service.get_history.return_value = replace(
         make_result(),
         from_date=None,
         points=(),
     )
 
-    response = request_with_service(
-        service,
+    response = error_client.get(
         f"{ENDPOINT}?preset=All",
     )
 
@@ -166,16 +158,14 @@ def test_empty_all() -> None:
     service.get_history.assert_called_once_with(BalanceHistoryPreset.ALL)
 
 
-def test_empty_fixed_period() -> None:
-    service = Mock(spec=BalanceHistoryService)
+def test_empty_fixed_period(error_client: TestClient, service: Mock) -> None:
     service.get_history.return_value = replace(
         make_result(),
         from_date=date(2026, 11, 1),
         points=(),
     )
 
-    response = request_with_service(
-        service,
+    response = error_client.get(
         f"{ENDPOINT}?preset=1M",
     )
 
@@ -184,8 +174,7 @@ def test_empty_fixed_period() -> None:
     assert response.json()["points"] == []
 
 
-def test_leading_null_is_preserved() -> None:
-    service = Mock(spec=BalanceHistoryService)
+def test_leading_null_is_preserved(error_client: TestClient, service: Mock) -> None:
     service.get_history.return_value = replace(
         make_result(),
         from_date=date(2026, 11, 1),
@@ -195,7 +184,7 @@ def test_leading_null_is_preserved() -> None:
         ),
     )
 
-    response = request_with_service(service)
+    response = error_client.get(ENDPOINT)
 
     assert response.status_code == 200
     assert response.json()["points"][0] == {
@@ -205,8 +194,7 @@ def test_leading_null_is_preserved() -> None:
 
 
 @pytest.mark.parametrize("balance", [0, -100, MAX_SAFE_INTEGER])
-def test_signed_balances(balance: int) -> None:
-    service = Mock(spec=BalanceHistoryService)
+def test_signed_balances(error_client: TestClient, service: Mock, balance: int) -> None:
     service.get_history.return_value = replace(
         make_result(),
         points=(
@@ -216,7 +204,7 @@ def test_signed_balances(balance: int) -> None:
         ),
     )
 
-    response = request_with_service(service)
+    response = error_client.get(ENDPOINT)
 
     assert response.status_code == 200
     assert all(point["balanceMinor"] == balance for point in response.json()["points"])
@@ -237,11 +225,12 @@ def test_signed_balances(balance: int) -> None:
         EndpointConnectionError(endpoint_url="http://localhost:8000"),
     ],
 )
-def test_storage_failure_returns_503(error: Exception) -> None:
-    service = Mock(spec=BalanceHistoryService)
+def test_storage_failure_returns_503(
+    error_client: TestClient, service: Mock, error: Exception
+) -> None:
     service.get_history.side_effect = error
 
-    response = request_with_service(service)
+    response = error_client.get(ENDPOINT)
 
     assert_problem_response(response, 503, "Service Unavailable")
 
@@ -251,8 +240,7 @@ def test_storage_failure_returns_503(error: Exception) -> None:
     assert "Throughput exceeded" not in response.text
 
 
-def test_unsafe_balance_returns_500() -> None:
-    service = Mock(spec=BalanceHistoryService)
+def test_unsafe_balance_returns_500(error_client: TestClient, service: Mock) -> None:
     service.get_history.return_value = replace(
         make_result(),
         points=(
@@ -264,14 +252,13 @@ def test_unsafe_balance_returns_500() -> None:
         ),
     )
 
-    response = request_with_service(service)
+    response = error_client.get(ENDPOINT)
 
     assert_problem_response(response, 500, "Internal Server Error")
     assert response.json()["detail"] == "An unexpected error occurred"
 
 
-def test_invalid_series_returns_500() -> None:
-    service = Mock(spec=BalanceHistoryService)
+def test_invalid_series_returns_500(error_client: TestClient, service: Mock) -> None:
     service.get_history.return_value = replace(
         make_result(),
         points=(
@@ -280,46 +267,39 @@ def test_invalid_series_returns_500() -> None:
         ),
     )
 
-    response = request_with_service(service)
+    response = error_client.get(ENDPOINT)
 
     assert_problem_response(response, 500, "Internal Server Error")
 
 
-def test_unexpected_error_returns_500() -> None:
-    service = Mock(spec=BalanceHistoryService)
+def test_unexpected_error_returns_500(error_client: TestClient, service: Mock) -> None:
     service.get_history.side_effect = RuntimeError(
         "Internal database connection details"
     )
 
-    response = request_with_service(service)
+    response = error_client.get(ENDPOINT)
 
     assert_problem_response(response, 500, "Internal Server Error")
     assert "Internal database connection details" not in response.text
 
 
-def test_fastapi_dependency_injection() -> None:
+def test_fastapi_dependency_injection(
+    client: TestClient, dependency_overrides: dict
+) -> None:
     repository = Mock(spec=TransactionRepository)
     repository.query_period.return_value = []
     repository.get_latest_before.return_value = None
 
-    app.dependency_overrides[TransactionRepository.get_repository] = lambda: repository
+    dependency_overrides[TransactionRepository.get_repository] = lambda: repository
 
-    try:
-        with TestClient(app) as client:
-            response = client.get(ENDPOINT)
+    response = client.get(ENDPOINT)
 
-        assert response.status_code == 200
+    assert response.status_code == 200
 
-        body = response.json()
-        assert body["points"] == []
-        assert body["from"] is not None
-        assert body["timeZone"] == "Europe/Kyiv"
+    body = response.json()
+    assert body["points"] == []
+    assert body["from"] is not None
+    assert body["timeZone"] == "Europe/Kyiv"
 
-        repository.get_latest_before.assert_called_once()
-        repository.query_period.assert_called_once()
-
-    finally:
-        app.dependency_overrides.pop(
-            TransactionRepository.get_repository,
-            None,
-        )
+    repository.get_latest_before.assert_called_once()
+    repository.query_period.assert_called_once()

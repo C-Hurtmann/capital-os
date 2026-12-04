@@ -1,3 +1,5 @@
+from collections.abc import Callable
+
 import httpx
 import pytest
 from pydantic import ValidationError
@@ -9,7 +11,11 @@ FROM = 1_762_000_000
 TO = FROM + 3600
 
 
-def test_get_statement_success() -> None:
+def test_get_statement_success(
+    make_monobank_client: Callable[
+        [Callable[[httpx.Request], httpx.Response]], MonobankClient
+    ],
+) -> None:
     payload = [
         {
             "id": "transaction-123",
@@ -29,11 +35,8 @@ def test_get_statement_success() -> None:
         assert request.headers["X-Token"] == "test-token"
         return httpx.Response(200, json=payload)
 
-    with httpx.Client(
-        transport=httpx.MockTransport(handler),
-    ) as http_client:
-        client = MonobankClient("test-token", http_client)
-        result = client.get_statement("account-123", FROM, TO)
+    client = make_monobank_client(handler)
+    result = client.get_statement("account-123", FROM, TO)
 
     assert len(result) == 1
     assert isinstance(result[0], MonobankStatementItem)
@@ -43,24 +46,27 @@ def test_get_statement_success() -> None:
     assert result[0].currency_code == 980
 
 
-def test_get_statement_empty() -> None:
-    transport = httpx.MockTransport(lambda request: httpx.Response(200, json=[]))
+def test_get_statement_empty(
+    make_monobank_client: Callable[
+        [Callable[[httpx.Request], httpx.Response]], MonobankClient
+    ],
+) -> None:
+    client = make_monobank_client(lambda request: httpx.Response(200, json=[]))
 
-    with httpx.Client(transport=transport) as http_client:
-        client = MonobankClient("test-token", http_client)
-
-        assert client.get_statement("account-123", FROM, TO) == []
+    assert client.get_statement("account-123", FROM, TO) == []
 
 
 @pytest.mark.parametrize("status_code", [401, 429, 500])
-def test_get_statement_http_error(status_code: int) -> None:
-    transport = httpx.MockTransport(lambda request: httpx.Response(status_code))
+def test_get_statement_http_error(
+    make_monobank_client: Callable[
+        [Callable[[httpx.Request], httpx.Response]], MonobankClient
+    ],
+    status_code: int,
+) -> None:
+    client = make_monobank_client(lambda request: httpx.Response(status_code))
 
-    with httpx.Client(transport=transport) as http_client:
-        client = MonobankClient("test-token", http_client)
-
-        with pytest.raises(httpx.HTTPStatusError) as exc_info:
-            client.get_statement("account-123", FROM, TO)
+    with pytest.raises(httpx.HTTPStatusError) as exc_info:
+        client.get_statement("account-123", FROM, TO)
 
     assert exc_info.value.response.status_code == status_code
 
@@ -75,34 +81,39 @@ def test_get_statement_http_error(status_code: int) -> None:
     ],
 )
 def test_get_statement_invalid_parameters(
+    make_monobank_client: Callable[
+        [Callable[[httpx.Request], httpx.Response]], MonobankClient
+    ],
     account_id: str,
     start: int,
     end: int,
 ) -> None:
-    transport = httpx.MockTransport(
+    client = make_monobank_client(
         lambda request: pytest.fail("Unexpected HTTP request")
     )
 
-    with httpx.Client(transport=transport) as http_client:
-        client = MonobankClient("test-token", http_client)
-
-        with pytest.raises(ValueError):
-            client.get_statement(account_id, start, end)
+    with pytest.raises(ValueError):
+        client.get_statement(account_id, start, end)
 
 
-def test_get_statement_invalid_response_shape() -> None:
-    transport = httpx.MockTransport(
+def test_get_statement_invalid_response_shape(
+    make_monobank_client: Callable[
+        [Callable[[httpx.Request], httpx.Response]], MonobankClient
+    ],
+) -> None:
+    client = make_monobank_client(
         lambda request: httpx.Response(200, json={"items": []})
     )
 
-    with httpx.Client(transport=transport) as http_client:
-        client = MonobankClient("test-token", http_client)
-
-        with pytest.raises(TypeError):
-            client.get_statement("account-123", FROM, TO)
+    with pytest.raises(TypeError):
+        client.get_statement("account-123", FROM, TO)
 
 
-def test_get_statement_invalid_transaction() -> None:
+def test_get_statement_invalid_transaction(
+    make_monobank_client: Callable[
+        [Callable[[httpx.Request], httpx.Response]], MonobankClient
+    ],
+) -> None:
     payload = [
         {
             "id": "transaction-123",
@@ -114,10 +125,7 @@ def test_get_statement_invalid_transaction() -> None:
         }
     ]
 
-    transport = httpx.MockTransport(lambda request: httpx.Response(200, json=payload))
+    client = make_monobank_client(lambda request: httpx.Response(200, json=payload))
 
-    with httpx.Client(transport=transport) as http_client:
-        client = MonobankClient("test-token", http_client)
-
-        with pytest.raises(ValidationError):
-            client.get_statement("account-123", FROM, TO)
+    with pytest.raises(ValidationError):
+        client.get_statement("account-123", FROM, TO)
