@@ -1,6 +1,6 @@
 import re
 from datetime import date
-from typing import Literal, Self
+from typing import Self
 
 from pydantic import (
     BaseModel,
@@ -19,7 +19,6 @@ class TransactionsQuery(BaseModel):
     from_date: date | None = Field(default=None, alias="from")
     to_date: date | None = Field(default=None, alias="to")
     category_id: str | None = Field(default=None, alias="categoryId")
-    direction: Literal["income", "expense"] | None = None
 
     limit: int = Field(default=20, ge=1, le=50)
     cursor: str | None = Field(default=None, min_length=1, max_length=4096)
