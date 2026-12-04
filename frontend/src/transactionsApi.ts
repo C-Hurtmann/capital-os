@@ -6,12 +6,12 @@ export const liveTransactions =
 export type TransactionFilters = {
   from: string;
   to: string;
-  direction: "" | "income" | "expense";
+  categoryId: string;
 };
 export const emptyFilters: TransactionFilters = {
   from: "",
   to: "",
-  direction: "",
+  categoryId: "",
 };
 export type BankTransaction = {
   bankId: string;
@@ -152,8 +152,7 @@ export function parseTransactions(
     if (
       (q.from && day < q.from) ||
       (q.to && day > q.to) ||
-      (q.direction === "income" && amount <= 0) ||
-      (q.direction === "expense" && amount >= 0)
+      (q.categoryId && (amount >= 0 || t.categoryId !== q.categoryId))
     )
       throw invalid();
     return t as BankTransaction;
@@ -181,7 +180,7 @@ export async function getTransactions(
   signal: AbortSignal,
 ) {
   const params = new URLSearchParams({ limit: "20" });
-  for (const key of ["from", "to", "direction"] as const)
+  for (const key of ["from", "to", "categoryId"] as const)
     if (q[key]) params.set(key, q[key]);
   if (cursor) params.set("cursor", cursor);
   const response = await fetch(`/api/v1/transactions?${params}`, {

@@ -1,5 +1,6 @@
-/* global console, document, innerWidth, URLSearchParams */
+/* global console, document, innerWidth, URLSearchParams, process */
 import { chromium } from "playwright";
+const baseURL = process.env.CAPITAL_SMOKE_URL || "http://127.0.0.1:5173";
 const browser = await chromium.launch({ headless: true });
 try {
   const page = await browser.newPage({
@@ -8,7 +9,7 @@ try {
   });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto("http://127.0.0.1:5173/");
+  await page.goto(baseURL + "/");
   const first = page.waitForResponse(
     (r) => r.url().includes("/api/v1/transactions?") && r.status() === 200,
   );
@@ -51,21 +52,27 @@ try {
     );
     if (batch.computedAt !== json.computedAt) throw Error("Cutoff changed");
   }
-  await page.getByLabel("Direction", { exact: true }).selectOption("income");
+  await page.getByRole("button", { name: /^Category / }).click();
+  await page.getByRole("option", { name: "Groceries", exact: true }).click();
   const filtered = page.waitForResponse(
-    (r) => r.url().includes("direction=income") && r.status() === 200,
+    (r) => r.url().includes("categoryId=groceries") && r.status() === 200,
   );
   await page.getByRole("button", { name: "Apply filters" }).click();
-  const income = await (await filtered).json();
-  if (income.items.some((t) => t.amountMinor <= 0))
-    throw Error("Wrong direction");
+  const category = await (await filtered).json();
+  if (
+    category.items.some(
+      (t) => t.amountMinor >= 0 || t.categoryId !== "groceries",
+    )
+  )
+    throw Error("Wrong category");
   // Bounded read-only verification, never an automatic UI pagination policy.
   let batch = json,
     foreign = batch.items.find((t) => t.operationCurrencyCode !== 980),
     fee = batch.items.find((t) => t.commissionMinor !== 0);
   for (let i = 0; i < 200 && batch.nextCursor && (!foreign || !fee); i++) {
     const response = await page.request.get(
-      "http://127.0.0.1:5173/api/v1/transactions?" +
+      baseURL +
+        "/api/v1/transactions?" +
         new URLSearchParams({ limit: "20", cursor: batch.nextCursor }),
     );
     if (response.status() !== 200) throw Error("Sample traversal failed");
@@ -80,7 +87,10 @@ try {
       month: "2-digit",
       day: "2-digit",
     }).format(new Date(foreign.occurredAt));
-    await page.getByLabel("Direction", { exact: true }).selectOption("");
+    await page.getByRole("button", { name: /^Category / }).click();
+    await page
+      .getByRole("option", { name: "All categories", exact: true })
+      .click();
     await page.locator("#tx-to").fill(day);
     const response = page.waitForResponse(
       (r) => r.url().includes("/api/v1/transactions?") && r.status() === 200,
@@ -111,10 +121,55 @@ try {
     JSON.stringify({
       status: "PASS",
       firstRows: json.items.length,
-      filteredRows: income.items.length,
+      filteredRows: category.items.length,
       errors,
     }),
   );
+  // Read-only acceptance measurements; the UI never drains cursors automatically.
+  for (const categoryId of ["groceries", "accommodation", "flights"]) {
+    const started = Date.now();
+    let cursor = null,
+      cutoff = null,
+      pages = 0,
+      count = 0,
+      firstMatchPage = null;
+    do {
+      const params = new URLSearchParams({ limit: "20", categoryId });
+      if (cursor) params.set("cursor", cursor);
+      const response = await page.request.get(
+        `${baseURL}/api/v1/transactions?${params}`,
+      );
+      if (response.status() !== 200)
+        throw Error(`Category traversal failed: ${categoryId}`);
+      const result = await response.json();
+      pages++;
+      if (cutoff !== null && cutoff !== result.computedAt)
+        throw Error("Category cutoff changed");
+      cutoff = result.computedAt;
+      if (
+        result.items.some(
+          (t) => t.amountMinor >= 0 || t.categoryId !== categoryId,
+        )
+      )
+        throw Error("Category invariant failed");
+      count += result.items.length;
+      if (firstMatchPage === null && result.items.length)
+        firstMatchPage = pages;
+      if (result.nextCursor && result.nextCursor === cursor)
+        throw Error("Category cursor did not advance");
+      cursor = result.nextCursor;
+    } while (cursor && pages < 200);
+    if (cursor) throw Error("Smoke traversal budget exhausted");
+    console.log(
+      JSON.stringify({
+        categoryId,
+        pages,
+        count,
+        firstMatchPage,
+        elapsedMs: Date.now() - started,
+      }),
+    );
+  }
   if (errors.length) throw Error("Browser errors");
 } finally {
   await browser.close();

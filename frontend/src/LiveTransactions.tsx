@@ -10,6 +10,7 @@ import {
   type TransactionFilters,
 } from "./transactionsApi";
 import { useTransactions } from "./useTransactions";
+import CategorySelect from "./CategorySelect";
 import "./transactions.css";
 const title = (t: BankTransaction) =>
   t.amountMinor > 0
@@ -160,25 +161,11 @@ export default function LiveTransactions() {
                 </span>
               </label>
             ))}
-            <label>
-              Direction
-              <select
-                aria-label="Direction"
-                value={draft.direction}
-                disabled={resource.busy}
-                onChange={(e) =>
-                  setDraft({
-                    ...draft,
-                    direction: e.target
-                      .value as TransactionFilters["direction"],
-                  })
-                }
-              >
-                <option value="">All directions</option>
-                <option value="income">Income</option>
-                <option value="expense">Expense</option>
-              </select>
-            </label>
+            <CategorySelect
+              value={draft.categoryId}
+              disabled={resource.busy}
+              onChange={(categoryId) => setDraft({ ...draft, categoryId })}
+            />
             <div className="tx-form-buttons">
               <button className="tx-primary" disabled={resource.busy}>
                 {resource.busy && !resource.more
@@ -233,7 +220,9 @@ export default function LiveTransactions() {
           {[
             applied.from ? `From ${applied.from}` : "Any start date",
             applied.to ? `To ${applied.to}` : "Through request cutoff",
-            applied.direction || "All directions",
+            applied.categoryId
+              ? categoryCatalogue[applied.categoryId].label
+              : "All categories",
           ].map((text) => (
             <span className="tx-chip" key={text}>
               {text}
@@ -269,7 +258,7 @@ export default function LiveTransactions() {
             <p>
               {resource.more
                 ? "This continuation is no longer valid. Refresh the list."
-                : "Check the dates and apply the corrected filters."}
+                : "Check the dates and category, then apply the corrected filters."}
             </p>
           ) : (
             <button
@@ -334,9 +323,6 @@ export default function LiveTransactions() {
                   <th scope="col">Transaction</th>
                   <th scope="col">Date & time</th>
                   <th scope="col">Amount</th>
-                  <th scope="col" className="tx-balance">
-                    Balance after
-                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -373,7 +359,7 @@ export default function LiveTransactions() {
                           >
                             {title(t)}
                           </button>
-                          <small>{kind(t)}</small>
+                          {t.amountMinor >= 0 && <small>{kind(t)}</small>}
                         </div>
                       </div>
                     </td>
@@ -395,7 +381,6 @@ export default function LiveTransactions() {
                         </small>
                       )}
                     </td>
-                    <td className="tx-balance">{money(t.balanceMinor)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -447,7 +432,9 @@ export default function LiveTransactions() {
               </button>
             </div>
             <h2 id="detail-title">Transaction details</h2>
-            <span className={tone(selected)}>{kind(selected)}</span>
+            {selected.amountMinor >= 0 && (
+              <span className={tone(selected)}>{kind(selected)}</span>
+            )}
             <strong className={`tx-detail-amount ${tone(selected)}`}>
               {money(selected.amountMinor, 980, true)}
             </strong>
@@ -483,11 +470,6 @@ export default function LiveTransactions() {
                   selected.operationCurrencyCode,
                   true,
                 )}
-              </dd>
-              <dt>Balance after transaction</dt>
-              <dd>
-                {money(selected.balanceMinor)}
-                <small>As recorded by the bank.</small>
               </dd>
               <dt>Recorded commission</dt>
               <dd>

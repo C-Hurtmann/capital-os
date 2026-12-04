@@ -195,9 +195,9 @@ function DemoTransactions() {
                       {money(t.amountMinor)}
                     </strong>
                     <small>
-                      {t.amountMinor > 0 ? "Income" : "Expense"}
+                      {t.amountMinor > 0 ? "Income" : ""}
                       {t.operationCurrencyCode === 978
-                        ? ` · Original EUR ${(t.operationAmountMinor / 100).toFixed(2)}`
+                        ? `${t.amountMinor > 0 ? " · " : ""}Original EUR ${(t.operationAmountMinor / 100).toFixed(2)}`
                         : ""}
                     </small>
                   </span>
@@ -249,8 +249,6 @@ function DemoTransactions() {
             </dd>
             <dt>Bank MCC (unchanged)</dt>
             <dd>{detail.mcc}</dd>
-            <dt>Balance after operation</dt>
-            <dd>{money(detail.balanceMinor)}</dd>
             <dt>Fee</dt>
             <dd>Not available separately; never added again to expenses.</dd>
           </dl>

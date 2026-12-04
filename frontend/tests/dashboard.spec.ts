@@ -90,6 +90,11 @@ test("failed refresh retains previously loaded data", async ({
     page.getByRole("heading", { name: "Balance History" }),
   ).toBeVisible();
   await expect(page.locator(".metric.balance>strong")).toContainText("UAH");
+  // The heading also exists in the lazy fallback. Finish the initial chart
+  // module load before testing an offline refresh of confirmed data.
+  await expect(
+    page.getByRole("group", { name: "Spending categories", exact: true }),
+  ).toBeVisible();
   const value = await page.locator(".metric.balance>strong").innerText();
   await context.setOffline(true);
   await page.getByRole("button", { name: "Refresh demo", exact: true }).click();

@@ -200,24 +200,29 @@ test("filter draft/applied, failure, retry, Clear and unsupported params", async
   await page.route(endpoint, (r) => {
     const u = new URL(r.request().url());
     urls.push(u);
-    if (u.searchParams.has("direction") && fail)
+    if (u.searchParams.has("categoryId") && fail)
       return r.fulfill({ status: 503 });
     return r.fulfill({
-      json: u.searchParams.has("direction")
+      json: u.searchParams.has("categoryId")
         ? { ...data, items: [], nextCursor: null }
         : data,
     });
   });
   await open(page);
   await expect(page.locator(".tx-table tbody tr")).toHaveCount(1);
-  await page.getByLabel("Direction", { exact: true }).selectOption("income");
+  await page
+    .getByRole("button", { name: "Category All categories", exact: true })
+    .click();
+  await page
+    .getByRole("option", { name: "Uncategorized", exact: true })
+    .click();
   await page.getByRole("button", { name: "Apply filters" }).click();
   await expect(page.getByRole("alert")).toContainText("503");
-  await expect(page.locator(".tx-applied")).toContainText("All directions");
+  await expect(page.locator(".tx-applied")).toContainText("All categories");
   await expect(page.locator(".tx-table tbody tr")).toHaveCount(1);
   fail = false;
   await page.getByRole("button", { name: "Retry", exact: true }).click();
-  await expect(page.locator(".tx-applied")).toContainText("income");
+  await expect(page.locator(".tx-applied")).toContainText("Uncategorized");
   await expect(
     page.getByText("No transactions to show", { exact: true }),
   ).toBeVisible();

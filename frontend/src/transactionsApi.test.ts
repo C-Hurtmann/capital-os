@@ -27,6 +27,40 @@ const page = {
 };
 afterEach(() => vi.unstubAllGlobals());
 describe("transactions contract", () => {
+  it.each([0, 100, -100])(
+    "rejects wrong category response for selected category: %s",
+    (amountMinor) => {
+      expect(() =>
+        parseTransactions(
+          {
+            ...page,
+            items: [
+              {
+                ...item,
+                amountMinor,
+                categoryId: amountMinor < 0 ? "other" : null,
+              },
+            ],
+          },
+          { ...emptyFilters, categoryId: "groceries" },
+        ),
+      ).toThrow();
+    },
+  );
+  it("accepts Uncategorized and omits all-category and legacy parameters", async () => {
+    expect(
+      parseTransactions(
+        { ...page, items: [{ ...item, categoryId: "other" }] },
+        { ...emptyFilters, categoryId: "other" },
+      ).items,
+    ).toHaveLength(1);
+    const fetcher = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify(page)));
+    vi.stubGlobal("fetch", fetcher);
+    await getTransactions(emptyFilters, null, new AbortController().signal);
+    expect(fetcher.mock.calls[0][0]).toBe("/api/v1/transactions?limit=20");
+  });
   it("accepts FastAPI zero-padded millisecond UTC timestamps", () => {
     expect(
       parseTransactions({ ...page, computedAt: "2026-11-15T12:00:00.563000Z" })
@@ -38,7 +72,7 @@ describe("transactions contract", () => {
       parseTransactions(page, {
         from: "2026-11-15",
         to: "2026-11-15",
-        direction: "expense",
+        categoryId: "groceries",
       }).items[0],
     ).toEqual(item);
     expect(parseTransactions({ ...page, items: [] }).nextCursor).toBe("opaque");
@@ -82,7 +116,7 @@ describe("transactions contract", () => {
       parseTransactions({ ...page, computedAt: "2026-02-30T00:00:00Z" }),
     ).toThrow();
     expect(() =>
-      parseTransactions(page, { ...emptyFilters, direction: "income" }),
+      parseTransactions(page, { ...emptyFilters, categoryId: "other" }),
     ).toThrow();
     expect(() => parseTransactions({ ...page, nextCursor: "" })).toThrow();
   });
@@ -120,7 +154,7 @@ describe("transactions contract", () => {
       .mockResolvedValue(new Response(JSON.stringify({ ...page, items: [] })));
     vi.stubGlobal("fetch", fetcher);
     await getTransactions(
-      { ...emptyFilters, from: "2026-01-01", direction: "income" },
+      { ...emptyFilters, from: "2026-01-01", categoryId: "other" },
       "a+/=",
       new AbortController().signal,
     );
@@ -128,7 +162,7 @@ describe("transactions contract", () => {
     expect(Object.fromEntries(url.searchParams)).toEqual({
       limit: "20",
       from: "2026-01-01",
-      direction: "income",
+      categoryId: "other",
       cursor: "a+/=",
     });
   });
