@@ -4,6 +4,7 @@ from typing import Annotated
 
 from fastapi import Depends
 
+from app.categories import mcc_to_category_id
 from app.constants import KYIV_TZ
 from app.core.transaction_cursor import TransactionCursorCodec
 from app.models.transaction import Transaction
@@ -26,11 +27,12 @@ def _midnight_ms(day: date) -> int:
 
 
 def _matches_filters(transaction: Transaction, query: TransactionsQuery) -> bool:
-    return not any(
-        (
-            query.direction == "income" and transaction.amount_minor <= 0,
-            query.direction == "expense" and transaction.amount_minor >= 0,
-        )
+    if query.category_id is None:
+        return True
+
+    return (
+        transaction.amount_minor < 0
+        and mcc_to_category_id(transaction.mcc) == query.category_id
     )
 
 

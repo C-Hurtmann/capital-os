@@ -8,7 +8,7 @@ from app.schemas.transactions import CursorPayload
 
 SECRET = "test-secret-" + "x" * 32
 ACCOUNT_ID = "monobank-main"
-FILTERS_KEY = "from=2026-11-01&direction=expense&limit=20"
+FILTERS_KEY = "from=2026-11-01&categoryId=groceries&limit=20"
 
 
 @pytest.fixture
@@ -70,7 +70,7 @@ def test_rejects_different_filters(
     with pytest.raises(InvalidCursorError):
         codec.decode(
             token,
-            filters_key="direction=income&limit=20",
+            filters_key="categoryId=dining&limit=20",
             now_ms=2_000,
         )
 

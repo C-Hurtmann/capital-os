@@ -120,7 +120,8 @@ def test_get_transactions() -> None:
 
 def test_query_parameters() -> None:
     service = Mock(spec=TransactionsService)
-    service.get_transactions.return_value = make_result()
+    result = make_result()
+    service.get_transactions.return_value = replace(result, items=result.items[:1])
 
     response = request_with_service(
         service,
@@ -128,7 +129,7 @@ def test_query_parameters() -> None:
             f"{ENDPOINT}?"
             "from=2026-11-01&"
             "to=2026-11-15&"
-            "direction=expense&"
+            "categoryId=groceries&"
             "limit=5&"
             "cursor=example"
         ),
@@ -140,7 +141,7 @@ def test_query_parameters() -> None:
 
     assert query.from_date == date(2026, 11, 1)
     assert query.to_date == date(2026, 11, 15)
-    assert query.direction == "expense"
+    assert query.category_id == "groceries"
     assert query.limit == 5
     assert query.cursor == "example"
 
@@ -163,15 +164,14 @@ def test_empty_page_with_continuation() -> None:
 @pytest.mark.parametrize(
     "parameters",
     [
-        "direction=transfer",
-        "direction=",
         "limit=0",
         "limit=51",
         "limit=-1",
         "limit=1.5",
         "from=2026-02-30",
         "from=2026-11-15&to=2026-11-14",
-        "categoryId=groceries",
+        "categoryId=unknown-category",
+        "categoryId=",
         "minAmountMinor=100",
         "sort=asc",
         "cursor=",

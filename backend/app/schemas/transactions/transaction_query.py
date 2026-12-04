@@ -10,12 +10,15 @@ from pydantic import (
     model_validator,
 )
 
+from app.categories import CATEGORY_IDS
+
 
 class TransactionsQuery(BaseModel):
     model_config = ConfigDict(frozen=True, strict=True, extra="forbid")
 
     from_date: date | None = Field(default=None, alias="from")
     to_date: date | None = Field(default=None, alias="to")
+    category_id: str | None = Field(default=None, alias="categoryId")
     direction: Literal["income", "expense"] | None = None
 
     limit: int = Field(default=20, ge=1, le=50)
@@ -51,6 +54,14 @@ class TransactionsQuery(BaseModel):
             raise ValueError("Invalid page limit")
 
         return int(value)
+
+    @field_validator("category_id")
+    @classmethod
+    def validate_category_id(cls, value: str | None) -> str | None:
+        if value is not None and value not in CATEGORY_IDS:
+            raise ValueError("Unknown category ID")
+
+        return value
 
     @model_validator(mode="after")
     def validate_range(self) -> Self:

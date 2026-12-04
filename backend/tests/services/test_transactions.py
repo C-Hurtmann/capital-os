@@ -54,6 +54,8 @@ def transaction(
     bank_id: str,
     amount_minor: int = -1000,
     occurred_at: datetime | None = None,
+    *,
+    mcc: int = 5411,
 ) -> Transaction:
     return Transaction(
         bank_id=bank_id,
@@ -62,7 +64,7 @@ def transaction(
         operation_amount_minor=amount_minor,
         operation_currency_code=980,
         balance_minor=100_000,
-        mcc=5411,
+        mcc=mcc,
         commission_minor=0,
     )
 
@@ -125,7 +127,7 @@ def test_resumes_after_last_examined_item(
     )
 
 
-def test_direction_filters_transactions(
+def test_category_filters_transactions(
     components: tuple[
         TransactionsService,
         Mock,
@@ -139,11 +141,12 @@ def test_direction_filters_transactions(
             (transaction("z", amount_minor=500), "position-z"),
             (transaction("y", amount_minor=-100), "position-y"),
             (transaction("x", amount_minor=0), "position-x"),
+            (transaction("w", mcc=5812), "position-w"),
         ],
         None,
     )
 
-    result = service.get_transactions(TransactionsQuery(direction="expense"))
+    result = service.get_transactions(TransactionsQuery(categoryId="groceries"))
 
     assert [item.bank_id for item in result.items] == ["y"]
     assert result.next_cursor is None
@@ -186,13 +189,13 @@ def test_read_budget_returns_empty_page_with_cursor(
 
     repository.query_cursor_batch.side_effect = [
         (
-            [(transaction(f"tx-{i}", 100), f"position-{i}")],
+            [(transaction(f"tx-{i}", mcc=5812), f"position-{i}")],
             f"position-{i}",
         )
         for i in range(10)
     ]
 
-    query = TransactionsQuery(direction="expense")
+    query = TransactionsQuery(categoryId="groceries")
     result = service.get_transactions(query)
 
     assert result.items == ()
@@ -221,11 +224,11 @@ def test_exhaustion_without_matching_transactions(
     service, repository, _ = components
 
     repository.query_cursor_batch.return_value = (
-        [(transaction("income", 500), "position-1")],
+        [(transaction("dining", mcc=5812), "position-1")],
         None,
     )
 
-    result = service.get_transactions(TransactionsQuery(direction="expense"))
+    result = service.get_transactions(TransactionsQuery(categoryId="groceries"))
 
     assert result.items == ()
     assert result.next_cursor is None
@@ -276,7 +279,7 @@ def test_rejects_future_date(
     repository.query_cursor_batch.assert_not_called()
 
 
-def test_cursor_rejects_changed_filters(
+def test_cursor_rejects_changed_category(
     components: tuple[
         TransactionsService,
         Mock,
@@ -285,7 +288,7 @@ def test_cursor_rejects_changed_filters(
 ) -> None:
     service, repository, codec = components
 
-    original = TransactionsQuery(direction="expense")
+    original = TransactionsQuery(categoryId="groceries")
 
     token = codec.encode(
         CursorPayload(
@@ -301,7 +304,7 @@ def test_cursor_rejects_changed_filters(
     with pytest.raises(InvalidCursorError):
         service.get_transactions(
             TransactionsQuery(
-                direction="income",
+                categoryId="dining",
                 cursor=token,
             )
         )
