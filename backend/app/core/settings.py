@@ -16,6 +16,11 @@ class Settings(BaseSettings):
     monobank_account_id: str
     # Transactions
     cursor_secret: SecretStr
+    # Authentication
+    cognito_issuer: str | None = None
+    cognito_client_id: str | None = None
+    cognito_owner_sub: str | None = None
+    cognito_api_scope: str | None = None
 
     model_config = SettingsConfigDict(
         env_file=BACKEND_DIR / ".env", env_file_encoding="utf-8"
