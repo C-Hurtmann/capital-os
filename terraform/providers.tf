@@ -3,7 +3,7 @@ provider "aws" {
 
   default_tags {
     tags = {
-      Project   = "capital-os"
+      Project   = "meansward"
       ManagedBy = "terraform"
     }
   }

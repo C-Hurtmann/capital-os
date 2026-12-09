@@ -11,15 +11,15 @@ data "aws_iam_policy_document" "github_terraform_state" {
     effect  = "Allow"
     actions = ["s3:ListBucket"]
     resources = [
-      "arn:aws:s3:::capital-os-tfstate-548088752665-eu-central-1"
+      "arn:aws:s3:::meansward-tfstate-548088752665-eu-central-1"
     ]
 
     condition {
       test     = "StringEquals"
       variable = "s3:prefix"
       values = [
-        "capital-os/terraform.tfstate",
-        "capital-os/terraform.tfstate.tflock"
+        "meansward/terraform.tfstate",
+        "meansward/terraform.tfstate.tflock"
       ]
     }
   }
@@ -29,7 +29,7 @@ data "aws_iam_policy_document" "github_terraform_state" {
     effect  = "Allow"
     actions = ["s3:GetObject", "s3:PutObject"]
     resources = [
-      "arn:aws:s3:::capital-os-tfstate-548088752665-eu-central-1/capital-os/terraform.tfstate"
+      "arn:aws:s3:::meansward-tfstate-548088752665-eu-central-1/meansward/terraform.tfstate"
     ]
   }
 
@@ -42,7 +42,7 @@ data "aws_iam_policy_document" "github_terraform_state" {
       "s3:DeleteObject"
     ]
     resources = [
-      "arn:aws:s3:::capital-os-tfstate-548088752665-eu-central-1/capital-os/terraform.tfstate.tflock"
+      "arn:aws:s3:::meansward-tfstate-548088752665-eu-central-1/meansward/terraform.tfstate.tflock"
     ]
   }
 }

@@ -2,7 +2,7 @@ resource "aws_lambda_function" "api" {
   function_name = "${local.stack_id}-api"
 
   package_type = "Image"
-  image_uri    = "${aws_ecr_repository.backend.repository_url}:${var.backend_image_tag}"
+  image_uri    = "${aws_ecr_repository.backend.repository_url}:${var.backend_commit_sha}"
 
   role          = aws_iam_role.api.arn
   architectures = ["x86_64"]
