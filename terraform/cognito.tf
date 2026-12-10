@@ -48,11 +48,11 @@ resource "aws_cognito_identity_provider" "google" {
 resource "aws_cognito_resource_server" "api" {
   user_pool_id = aws_cognito_user_pool.main.id
   identifier   = "${local.stack_id}-api"
-  name         = "Capital OS API"
+  name         = "Meansward API"
 
   scope {
     scope_name        = "access"
-    scope_description = "Access Capital OS API"
+    scope_description = "Access Meansward API"
   }
 }
 

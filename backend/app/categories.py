@@ -1,4 +1,4 @@
-"""MCC-based spending categories for Capital OS."""
+"""MCC-based spending categories for Meansward."""
 
 MCC_TO_CATEGORY_ID: dict[int, str] = {
     742: "pets",  # MCC 0742

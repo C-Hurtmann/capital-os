@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 
 
 app = FastAPI(
-    title="Capital OS API",
+    title="Meansward API",
     version="0.1.0",
 )
 

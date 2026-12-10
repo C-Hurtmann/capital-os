@@ -26,7 +26,7 @@ jobs:
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v6.3.0
         with:
-          role-to-assume: arn:aws:iam::548088752665:role/capital-os-github-deploy
+          role-to-assume: arn:aws:iam::548088752665:role/meansward-github-deploy
           aws-region: eu-central-1
           allowed-account-ids: "548088752665"
 
@@ -37,7 +37,7 @@ jobs:
       - name: Build and publish image
         env:
           ECR_REGISTRY: ${{ steps.ecr-login.outputs.registry }}
-          ECR_REPOSITORY: capital-os-backend
+          ECR_REPOSITORY: meansward-backend
           IMAGE_TAG: ${{ github.sha }}
         run: |
           set -euo pipefail

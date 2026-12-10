@@ -28,7 +28,7 @@ data "aws_iam_policy_document" "github_actions_assume_role" {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
       values = [
-        "repo:C-Hurtmann@117198944/capital-os@1444273857:ref:refs/heads/main"
+        "repo:C-Hurtmann@117198944/meansward@1444273857:ref:refs/heads/main"
       ]
     }
   }
@@ -98,7 +98,7 @@ data "aws_iam_policy_document" "github_terraform_assume_role" {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
       values = [
-        "repo:C-Hurtmann@117198944/capital-os@1444273857:environment:production"
+        "repo:C-Hurtmann@117198944/meansward@1444273857:environment:production"
       ]
     }
   }

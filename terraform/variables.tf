@@ -1,5 +1,5 @@
 variable "aws_region" {
-  description = "AWS region for Capital OS infrastructure."
+  description = "AWS region for Meansward infrastructure."
   type        = string
   default     = "eu-central-1"
 }

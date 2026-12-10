@@ -12,7 +12,7 @@ def test_get_current_returns_none_when_missing() -> None:
     client = Mock()
     client.get_item.return_value = {}
 
-    repository = CreditLimitRepository(client, "capital-os-local")
+    repository = CreditLimitRepository(client, "meansward-local")
 
     assert repository.get_current("monobank-main") is None
 
@@ -30,7 +30,7 @@ def test_get_current_maps_zero_limit() -> None:
         }
     }
 
-    repository = CreditLimitRepository(client, "capital-os-local")
+    repository = CreditLimitRepository(client, "meansward-local")
 
     result = repository.get_current("monobank-main")
 
@@ -40,7 +40,7 @@ def test_get_current_maps_zero_limit() -> None:
         effective_from=effective_from,
     )
     client.get_item.assert_called_once_with(
-        TableName="capital-os-local",
+        TableName="meansward-local",
         Key={
             "PK": {"S": "ACCOUNT#monobank-main"},
             "SK": {"S": "CREDIT_LIMIT"},
@@ -62,7 +62,7 @@ def test_set_current_creates_credit_limit() -> None:
         }
     }
 
-    repository = CreditLimitRepository(client, "capital-os-local")
+    repository = CreditLimitRepository(client, "meansward-local")
     credit_limit = CreditLimit(
         account_id="monobank-main",
         credit_limit_minor=1_500_000,
@@ -74,7 +74,7 @@ def test_set_current_creates_credit_limit() -> None:
     assert result == credit_limit
 
     client.update_item.assert_called_once_with(
-        TableName="capital-os-local",
+        TableName="meansward-local",
         Key={
             "PK": {"S": "ACCOUNT#monobank-main"},
             "SK": {"S": "CREDIT_LIMIT"},
@@ -108,7 +108,7 @@ def test_set_current_updates_existing_credit_limit() -> None:
         }
     }
 
-    repository = CreditLimitRepository(client, "capital-os-local")
+    repository = CreditLimitRepository(client, "meansward-local")
     credit_limit = CreditLimit(
         account_id="monobank-main",
         credit_limit_minor=2_000_000,
@@ -120,7 +120,7 @@ def test_set_current_updates_existing_credit_limit() -> None:
     assert result == credit_limit
 
     client.get_item.assert_called_once_with(
-        TableName="capital-os-local",
+        TableName="meansward-local",
         Key={
             "PK": {"S": "ACCOUNT#monobank-main"},
             "SK": {"S": "CREDIT_LIMIT"},
@@ -129,7 +129,7 @@ def test_set_current_updates_existing_credit_limit() -> None:
     )
 
     client.update_item.assert_called_once_with(
-        TableName="capital-os-local",
+        TableName="meansward-local",
         Key={
             "PK": {"S": "ACCOUNT#monobank-main"},
             "SK": {"S": "CREDIT_LIMIT"},
@@ -186,7 +186,7 @@ def test_set_current_retries_after_concurrent_update() -> None:
         },
     ]
 
-    repository = CreditLimitRepository(client, "capital-os-local")
+    repository = CreditLimitRepository(client, "meansward-local")
     credit_limit = CreditLimit(
         account_id="monobank-main",
         credit_limit_minor=2_000_000,
@@ -230,7 +230,7 @@ def test_set_current_raises_after_three_conflicts() -> None:
         "UpdateItem",
     )
 
-    repository = CreditLimitRepository(client, "capital-os-local")
+    repository = CreditLimitRepository(client, "meansward-local")
     credit_limit = CreditLimit(
         account_id="monobank-main",
         credit_limit_minor=2_000_000,

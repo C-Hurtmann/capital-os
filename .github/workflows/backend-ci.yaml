@@ -21,7 +21,7 @@ jobs:
     env:
       AWS_REGION: eu-central-1
       AWS_EC2_METADATA_DISABLED: "true"
-      DYNAMODB_TABLE_NAME: capital-os-local
+      DYNAMODB_TABLE_NAME: meansward-local
       MONOBANK_API_TOKEN: ci-test-token
       MONOBANK_ACCOUNT_ID: monobank-main
       CURSOR_SECRET: ci-test-cursor-secret
@@ -58,7 +58,7 @@ jobs:
           docker build \
             --platform linux/amd64 \
             -f Dockerfile.lambda \
-            -t capital-os-backend:ci \
+            -t meansward-backend:ci \
             .
 
   terraform:
@@ -67,7 +67,7 @@ jobs:
 
     defaults:
       run:
-        working-directory: infra/terraform
+        working-directory: terraform
 
     steps:
       - name: Checkout

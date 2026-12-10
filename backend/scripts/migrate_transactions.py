@@ -15,8 +15,8 @@ from typing import Any
 import boto3
 from botocore.exceptions import ClientError
 
-DEFAULT_CSV_PATH = Path("/tmp/capital-os-transactions.csv")
-TABLE_NAME = "capital-os-local"
+DEFAULT_CSV_PATH = Path("/tmp/meansward-transactions.csv")
+TABLE_NAME = "meansward-local"
 ACCOUNT_ID = "monobank-main"
 ENDPOINT_URL = "http://127.0.0.1:8000"
 REQUIRED_COLUMNS = {

@@ -39,7 +39,7 @@ def test_query_period_page_maps_transactions() -> None:
 
     repository = TransactionRepository(
         client=client,
-        table_name="capital-os-local",
+        table_name="meansward-local",
     )
 
     transactions, cursor = repository.query_period_page(
@@ -70,7 +70,7 @@ def test_query_period_page_returns_empty_result() -> None:
 
     repository = TransactionRepository(
         client=client,
-        table_name="capital-os-local",
+        table_name="meansward-local",
     )
 
     transactions, cursor = repository.query_period_page(

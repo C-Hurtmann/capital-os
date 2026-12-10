@@ -17,7 +17,7 @@ def test_get_latest_returns_snapshot() -> None:
         }
     }
 
-    repository = BalanceRepository(client, "capital-os-local")
+    repository = BalanceRepository(client, "meansward-local")
 
     snapshot = repository.get_snapshot("monobank-main")
 
@@ -27,7 +27,7 @@ def test_get_latest_returns_snapshot() -> None:
     assert snapshot.fetched_at == fetched_at
 
     client.get_item.assert_called_once_with(
-        TableName="capital-os-local",
+        TableName="meansward-local",
         Key={
             "PK": {"S": "ACCOUNT#monobank-main"},
             "SK": {"S": "BALANCE_SNAPSHOT"},
@@ -40,7 +40,7 @@ def test_get_latest_returns_none_when_missing() -> None:
     client = Mock()
     client.get_item.return_value = {}
 
-    repository = BalanceRepository(client, "capital-os-local")
+    repository = BalanceRepository(client, "meansward-local")
 
     assert repository.get_snapshot("monobank-main") is None
 
@@ -54,7 +54,7 @@ def test_get_latest_raises_on_corrupted_snapshot() -> None:
         }
     }
 
-    repository = BalanceRepository(client, "capital-os-local")
+    repository = BalanceRepository(client, "meansward-local")
 
     with pytest.raises(ValueError):
         repository.get_snapshot("monobank-main")
