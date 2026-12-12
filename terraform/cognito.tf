@@ -6,6 +6,9 @@ resource "aws_cognito_user_pool" "main" {
   admin_create_user_config {
     allow_admin_create_user_only = true
   }
+  lambda_config {
+    pre_sign_up = aws_lambda_function.cognito_pre_sign_up.arn
+  }
 }
 
 data "aws_caller_identity" "current" {}
@@ -56,45 +59,49 @@ resource "aws_cognito_resource_server" "api" {
   }
 }
 
-# resource "aws_cognito_user_pool_client" "frontend" {
-#   name         = "${local.stack_id}-frontend"
-#   user_pool_id = aws_cognito_user_pool.main.id
-#
-#   generate_secret = false
-#
-#   supported_identity_providers = [
-#     aws_cognito_identity_provider.google.provider_name
-#   ]
-#
-#   allowed_oauth_flows_user_pool_client = true
-#   allowed_oauth_flows                  = ["code"]
-#
-#   allowed_oauth_scopes = [
-#     "openid",
-#     "email",
-#     "${aws_cognito_resource_server.api.identifier}/access"
-#   ]
-#
-#   explicit_auth_flows = []
-#
-#   callback_urls = [var.frontend_callback_url]
-#   logout_urls   = [var.frontend_logout_url]
-#
-#   access_token_validity  = 5
-#   id_token_validity      = 5
-#   refresh_token_validity = 12
-#
-#   token_validity_units {
-#     access_token  = "minutes"
-#     id_token      = "minutes"
-#     refresh_token = "hours"
-#   }
-#
-#   enable_token_revocation       = true
-#   prevent_user_existence_errors = "ENABLED"
-#
-#   refresh_token_rotation {
-#     feature                    = "ENABLED"
-#     retry_grace_period_seconds = 5
-#   }
-# }
+resource "aws_cognito_user_pool_client" "frontend" {
+  name         = "${local.stack_id}-frontend"
+  user_pool_id = aws_cognito_user_pool.main.id
+
+  generate_secret = false
+
+  supported_identity_providers = [
+    aws_cognito_identity_provider.google.provider_name
+  ]
+
+  allowed_oauth_flows_user_pool_client = true
+  allowed_oauth_flows                  = ["code"]
+
+  allowed_oauth_scopes = [
+    "openid",
+    "email",
+    "${aws_cognito_resource_server.api.identifier}/access"
+  ]
+
+  explicit_auth_flows = []
+
+  callback_urls = ["${local.domain_url}/auth/callback"]
+  logout_urls   = ["${local.domain_url}/login"]
+
+  access_token_validity  = 5
+  id_token_validity      = 5
+  refresh_token_validity = 12
+
+  token_validity_units {
+    access_token  = "minutes"
+    id_token      = "minutes"
+    refresh_token = "hours"
+  }
+
+  enable_token_revocation       = true
+  prevent_user_existence_errors = "ENABLED"
+
+  refresh_token_rotation {
+    feature                    = "ENABLED"
+    retry_grace_period_seconds = 5
+  }
+  depends_on = [
+    aws_lambda_permission.cognito_pre_sign_up,
+    aws_cloudwatch_log_group.cognito_pre_sign_up
+  ]
+}
